@@ -50,6 +50,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
@@ -79,6 +81,7 @@ class OAuth2AMResourceSslStartupTest {
     private Node node;
 
     private ListAppender<ILoggingEvent> logs;
+    private Vertx vertx;
     private OAuth2AMResource resource;
 
     @BeforeAll
@@ -90,7 +93,8 @@ class OAuth2AMResourceSslStartupTest {
     @BeforeEach
     void before() {
         lenient().when(applicationContext.getBean(Node.class)).thenReturn(node);
-        lenient().when(applicationContext.getBean(Vertx.class)).thenReturn(Vertx.vertx());
+        vertx = Vertx.vertx();
+        lenient().when(applicationContext.getBean(Vertx.class)).thenReturn(vertx);
         lenient().when(applicationContext.getEnvironment()).thenReturn(new StandardEnvironment());
         wiremock.stubFor(
             post(urlPathEqualTo("/domain/oauth/introspect")).willReturn(aResponse().withStatus(200).withBody("{\"active\":true}"))
@@ -106,6 +110,9 @@ class OAuth2AMResourceSslStartupTest {
         ((Logger) LoggerFactory.getLogger(OAuth2AMResource.class)).detachAppender(logs);
         if (resource != null) {
             resource.doStop();
+        }
+        if (vertx != null) {
+            vertx.close().blockingAwait();
         }
     }
 
@@ -148,37 +155,31 @@ class OAuth2AMResourceSslStartupTest {
     class With_explicit_ssl_settings {
 
         @Test
-        void should_reach_the_authorization_server_and_warn_when_trust_all_is_enabled() throws Exception {
-            start(httpsConfiguration(",\"ssl\":{\"trustAll\":true,\"hostnameVerifier\":false}"));
+        void should_reach_the_authorization_server_when_trust_all_is_enabled() throws Exception {
+            start(httpsConfiguration(ssl(true, false)));
 
             assertThat(introspect().isSuccess()).isTrue();
-            assertThat(warnings()).singleElement().asString().contains("trustAll=true", "hostnameVerifier=false");
         }
 
-        @Test
-        void should_warn_when_only_trust_all_is_enabled() throws Exception {
-            start(httpsConfiguration(",\"ssl\":{\"trustAll\":true,\"hostnameVerifier\":true}"));
+        @ParameterizedTest(name = "trustAll={0}, hostnameVerifier={1}")
+        @CsvSource({ "true, false", "true, true", "false, false" })
+        void should_warn_when_certificate_or_hostname_verification_is_disabled(boolean trustAll, boolean hostnameVerifier)
+            throws Exception {
+            start(httpsConfiguration(ssl(trustAll, hostnameVerifier)));
 
-            assertThat(warnings()).singleElement().asString().contains("trustAll=true", "hostnameVerifier=true");
-        }
-
-        @Test
-        void should_warn_when_only_hostname_verification_is_disabled() throws Exception {
-            start(httpsConfiguration(",\"ssl\":{\"trustAll\":false,\"hostnameVerifier\":false}"));
-
-            assertThat(warnings()).singleElement().asString().contains("trustAll=false", "hostnameVerifier=false");
+            assertThat(warnings()).singleElement().asString().contains("trustAll=" + trustAll, "hostnameVerifier=" + hostnameVerifier);
         }
 
         @Test
         void should_not_warn_with_secure_settings() throws Exception {
-            start(httpsConfiguration(",\"ssl\":{\"trustAll\":false,\"hostnameVerifier\":true}"));
+            start(httpsConfiguration(ssl(false, true)));
 
             assertThat(warnings()).isEmpty();
         }
 
         @Test
         void should_not_warn_for_an_http_authorization_server() throws Exception {
-            start(configuration("http://localhost:" + wiremock.getPort(), ",\"ssl\":{\"trustAll\":true,\"hostnameVerifier\":false}"));
+            start(configuration("http://localhost:" + wiremock.getPort(), ssl(true, false)));
 
             assertThat(warnings()).isEmpty();
         }
@@ -212,6 +213,10 @@ class OAuth2AMResourceSslStartupTest {
         CompletableFuture<OAuth2Response> response = new CompletableFuture<>();
         resource.introspect("a-token", response::complete);
         return response.get(10, TimeUnit.SECONDS);
+    }
+
+    private static String ssl(boolean trustAll, boolean hostnameVerifier) {
+        return ",\"ssl\":{\"trustAll\":" + trustAll + ",\"hostnameVerifier\":" + hostnameVerifier + "}";
     }
 
     private List<String> warnings() {
