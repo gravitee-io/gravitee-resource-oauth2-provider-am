@@ -126,7 +126,7 @@ public class OAuth2AMResource extends OAuth2Resource<OAuth2ResourceConfiguration
         var target = new URL(introspectionUrl.getProtocol(), authorizationServerHost, authorizationServerPort, introspectionUrl.getFile());
 
         var sslOptions = configuration().getSslOptions();
-        if ("https".equals(target.getProtocol()) && (sslOptions.isTrustAll() || !sslOptions.isHostnameVerifier())) {
+        if (HTTPS_SCHEME.equals(target.getProtocol()) && (sslOptions.isTrustAll() || !sslOptions.isHostnameVerifier())) {
             log.warn(
                 "OAuth2 resource for {} is configured with trustAll={} and hostnameVerifier={}: the authorization server certificate is not fully verified",
                 target.getHost(),
