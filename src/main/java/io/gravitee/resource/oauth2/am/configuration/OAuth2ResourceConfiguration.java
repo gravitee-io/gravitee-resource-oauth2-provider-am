@@ -59,17 +59,15 @@ public class OAuth2ResourceConfiguration implements ResourceConfiguration {
 
     @JsonProperty("ssl")
     @Setter(AccessLevel.NONE)
-    private SslOptions sslOptions;
+    private SslOptions sslOptions = defaultSslOptions();
 
     public void setSslOptions(SslOptions sslOptions) {
-        // smooth migration: older versions of the plugin didn't have the sslOptions property,
-        // but when the target was a secured schema (https), we enforced hostnameVerifier to false and trustAll to true.
-        // This setter does not break the backward compatibility, and accept new sslOptions properly for new APIs and updates.
-        if (sslOptions == null) {
-            this.sslOptions = SslOptions.builder().hostnameVerifier(false).trustAll(true).build();
-            return;
-        }
-        this.sslOptions = sslOptions;
+        // Without an ssl block, certificates and hostnames are verified. Disabling either check requires an explicit ssl block.
+        this.sslOptions = sslOptions == null ? defaultSslOptions() : sslOptions;
+    }
+
+    private static SslOptions defaultSslOptions() {
+        return SslOptions.builder().trustAll(false).hostnameVerifier(true).build();
     }
 
     public void setUseSystemProxy(boolean useSystemProxy) {
