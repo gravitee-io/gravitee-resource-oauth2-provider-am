@@ -41,7 +41,7 @@
         <wiremock.version>3.13.3</wiremock.version>
         <gravitee-plugin-common-configurations.version>1.5.2</gravitee-plugin-common-configurations.version>
         <gravitee-plugin-common-configurations-maven-plugin.version>1.0.0</gravitee-plugin-common-configurations-maven-plugin.version>
-        <mapstruct.version>1.6.3</mapstruct.version>
+        <mapstruct.version>1.7.0</mapstruct.version>
     </properties>
 
     <dependencyManagement>
